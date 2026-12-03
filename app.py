@@ -24,6 +24,7 @@ WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"]
 MOODS = ["🔥 集中モード", "😊 充実！", "😴 眠い...", "🤔 もやもや", "🌈 のんびり"]
 MAX_TASKS = 6
 KPT_MAX = 5
+APP_VERSION = "2026-12-03 kpt-v3"
 # カテゴリ → (入力欄キー接頭辞, 項目数キー接頭辞)
 KPT_CFG = {"k": ("kk_", "nk_"), "p": ("pp_", "np_"), "t": ("tt_", "ntt_")}
 REACTS = [("👏", "すごい！"), ("🔥", "燃えてる！"), ("🙌", "わかる！")]
@@ -577,7 +578,7 @@ div[class*="st-key-pp_"] div[data-baseweb="base-input"], div[class*="st-key-pp_"
 div[class*="st-key-tt_"] div[data-baseweb="base-input"], div[class*="st-key-tt_"] input { background:#e0f2fe !important; }
 div[class*="st-key-kk_"] input, div[class*="st-key-pp_"] input, div[class*="st-key-tt_"] input {
     border:0 !important; box-shadow:none !important;
-    color:#0f172a !important; -webkit-text-fill-color:#0f172a !important; caret-color:#0f172a !important;
+    color:#0f172a !important; -webkit-text-fill-color:#0f172a !important; caret-color:#0f172a !important; color-scheme:light !important;
     font-weight:500; }
 div[class*="st-key-kk_"] input:focus, div[class*="st-key-pp_"] input:focus, div[class*="st-key-tt_"] input:focus {
     border:0 !important; box-shadow:none !important; }
@@ -586,6 +587,23 @@ div[class*="st-key-kk_"] input::placeholder, div[class*="st-key-pp_"] input::pla
 div[class*="st-key-kk_"] div[data-baseweb="input"]:focus-within { box-shadow:0 0 0 2px rgba(16,185,129,.35); }
 div[class*="st-key-pp_"] div[data-baseweb="input"]:focus-within { box-shadow:0 0 0 2px rgba(239,68,68,.35); }
 div[class*="st-key-tt_"] div[data-baseweb="input"]:focus-within { box-shadow:0 0 0 2px rgba(59,130,246,.35); }
+/* --- 保険：placeholderの先頭 [K]/[P]/[T] で判定（st-keyクラスが無い古いStreamlitでも効く） --- */
+input[placeholder^="[K]"] { background:#dcfce7 !important; color:#0f172a !important; -webkit-text-fill-color:#0f172a !important; caret-color:#0f172a !important; color-scheme:light !important; border:0 !important; box-shadow:none !important; font-weight:500; }
+input[placeholder^="[K]"]::placeholder { color:#64748b !important; -webkit-text-fill-color:#64748b !important; opacity:1 !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[K]"]), div[data-baseweb="base-input"]:has(input[placeholder^="[K]"]) { background:#dcfce7 !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[K]"]) { border:2px solid #10b981 !important; border-radius:10px !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[K]"]):focus-within { box-shadow:0 0 0 2px rgba(16,185,129,.35); }
+input[placeholder^="[P]"] { background:#fee2e2 !important; color:#0f172a !important; -webkit-text-fill-color:#0f172a !important; caret-color:#0f172a !important; color-scheme:light !important; border:0 !important; box-shadow:none !important; font-weight:500; }
+input[placeholder^="[P]"]::placeholder { color:#64748b !important; -webkit-text-fill-color:#64748b !important; opacity:1 !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[P]"]), div[data-baseweb="base-input"]:has(input[placeholder^="[P]"]) { background:#fee2e2 !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[P]"]) { border:2px solid #ef4444 !important; border-radius:10px !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[P]"]):focus-within { box-shadow:0 0 0 2px rgba(239,68,68,.35); }
+input[placeholder^="[T]"] { background:#e0f2fe !important; color:#0f172a !important; -webkit-text-fill-color:#0f172a !important; caret-color:#0f172a !important; color-scheme:light !important; border:0 !important; box-shadow:none !important; font-weight:500; }
+input[placeholder^="[T]"]::placeholder { color:#64748b !important; -webkit-text-fill-color:#64748b !important; opacity:1 !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[T]"]), div[data-baseweb="base-input"]:has(input[placeholder^="[T]"]) { background:#e0f2fe !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[T]"]) { border:2px solid #3b82f6 !important; border-radius:10px !important; }
+div[data-baseweb="input"]:has(input[placeholder^="[T]"]):focus-within { box-shadow:0 0 0 2px rgba(59,130,246,.35); }
+
 /* KPTの「＋」ボタンは小さく */
 div[class*="st-key-addK_"] button, div[class*="st-key-addP_"] button, div[class*="st-key-addT_"] button {
     padding: 0 6px; min-height: 2.3rem; font-size:.8rem; }
@@ -1176,6 +1194,8 @@ with tab_pdf:
             st.success("できました！ダウンロードして印刷してね 🎉")
             st.download_button("⬇️ PDFをダウンロード", data=st.session_state.pdf_bytes,
                                file_name=st.session_state.pdf_name, mime="application/pdf")
+
+st.markdown(f'<div class="saved-note" style="text-align:center;margin-top:28px">DEKICCHA UI {APP_VERSION}</div>', unsafe_allow_html=True)
 
 # 入力値を保存（週切り替え時の消失防止）
 for _k in list(st.session_state.keys()):
