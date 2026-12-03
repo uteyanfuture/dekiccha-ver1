@@ -23,6 +23,9 @@ TODAY = datetime.now(JST).date()
 WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"]
 MOODS = ["🔥 集中モード", "😊 充実！", "😴 眠い...", "🤔 もやもや", "🌈 のんびり"]
 MAX_TASKS = 6
+KPT_MAX = 5
+# カテゴリ → (入力欄キー接頭辞, 項目数キー接頭辞)
+KPT_CFG = {"k": ("kk_", "nk_"), "p": ("pp_", "np_"), "t": ("tt_", "ntt_")}
 REACTS = [("👏", "すごい！"), ("🔥", "燃えてる！"), ("🙌", "わかる！")]
 AVATARS = ["🦊", "🐼", "🐯", "🐸", "🐧", "🐻", "🦉", "🐶"]
 TAPES = [
@@ -32,7 +35,7 @@ TAPES = [
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 # ウィジェットのキー接頭辞（週を切り替えても入力が消えないよう保持する）
-KEEP_PREFIXES = ("yg_", "mg_", "mv_", "ba_", "bd_", "mood_", "td_", "tx_", "kk_", "pp_", "tt_", "nt_")
+KEEP_PREFIXES = ("yg_", "mg_", "mv_", "ba_", "bd_", "mood_", "td_", "tx_", "kk_", "pp_", "tt_", "nt_", "nk_", "np_", "ntt_")
 
 
 def esc(s):
@@ -207,6 +210,44 @@ def parse_square(rows, my_email):
     return list(posts.values())[::-1]  # 新しい投稿を上に
 
 
+def kpt_items(cat, ds):
+    """入力済み（空でない）の項目リスト"""
+    pref, _ = KPT_CFG[cat]
+    items = []
+    for i in range(KPT_MAX):
+        v = str(val(f"{pref}{ds}_{i}", "")).strip()
+        if v:
+            items.append(v)
+    return items
+
+
+def kpt_text(cat, ds):
+    """複数項目を改行区切りの1文字列にする（GAS・広場・PDF共通の形式）"""
+    return "\n".join(kpt_items(cat, ds))
+
+
+def set_kpt(cat, ds, text):
+    """改行区切りの文字列を、項目ごとの入力欄キーへ展開する（6行目以降は5項目目にまとめる）"""
+    pref, ncount = KPT_CFG[cat]
+    lines = [ln.strip() for ln in nl(text).split("\n") if ln.strip()]
+    if len(lines) > KPT_MAX:
+        lines = lines[:KPT_MAX - 1] + [" ／ ".join(lines[KPT_MAX - 1:])]
+    for i, ln in enumerate(lines):
+        st.session_state[f"{pref}{ds}_{i}"] = ln
+    st.session_state[f"{ncount}{ds}"] = max(1, len(lines))
+
+
+def bulletize(text):
+    """表示用：各行の先頭を「・」にそろえる"""
+    lines = [re.sub(r"^[\s・•●○▪\-－*＊]+", "", ln).strip() for ln in nl(text).split("\n")]
+    return "\n".join("・" + ln for ln in lines if ln)
+
+
+def add_kpt(cat, ds):
+    ncount = KPT_CFG[cat][1]
+    st.session_state[f"{ncount}{ds}"] = min(KPT_MAX, st.session_state.get(f"{ncount}{ds}", 1) + 1)
+
+
 def apply_sample():
     """初回ログイン用のサンプルデータ"""
     ss = st.session_state
@@ -227,9 +268,9 @@ def apply_sample():
     for k, (t, dn) in enumerate([("英単語 100個復習", True), ("数学 2次関数 5問", True), ("英語長文 1題", False)]):
         ss[f"tx_{y}_{k}"] = t
         ss[f"td_{y}_{k}"] = dn
-    ss[f"kk_{y}"] = "・朝の30分で英単語完璧にできた！\n・音読も続けられた"
-    ss[f"pp_{y}"] = "・数学の応用問題に時間かかりすぎた\n・英語長文が終わらなかった"
-    ss[f"tt_{y}"] = "・明日はタイマーで20分測ってやる！\n・英語長文 1題"
+    set_kpt("k", y, "朝の30分で英単語完璧にできた！\n音読も続けられた")
+    set_kpt("p", y, "数学の応用問題に時間かかりすぎた\n英語長文が終わらなかった")
+    set_kpt("t", y, "明日はタイマーで20分測ってやる！\n英語長文 1題")
 
     t0 = TODAY.isoformat()
     ss[f"mood_{t0}"] = "😴 眠い..."
@@ -282,9 +323,9 @@ def load_user_data(res, email, nickname, pw_hash):
                 ss[f"tx_{ds}_{k}"] = t["text"]
                 ss[f"td_{ds}_{k}"] = t["done"]
             ss[f"nt_{ds}"] = max(3, len(tasks))
-            ss[f"kk_{ds}"] = nl(r.get("k", ""))
-            ss[f"pp_{ds}"] = nl(r.get("p", ""))
-            ss[f"tt_{ds}"] = nl(r.get("t", ""))
+            set_kpt("k", ds, r.get("k", ""))
+            set_kpt("p", ds, r.get("p", ""))
+            set_kpt("t", ds, r.get("t", ""))
 
     # 読み込み時点で完了済みの日は、風船を飛ばさない
     ss.celebrated = set()
@@ -331,7 +372,7 @@ def add_task(ds):
 def carry_over(ds, next_ds, d):
     """Tの各行（・や-などの箇条書き記号は外す）を、明日の計画の空き枠へ1行ずつ追加する"""
     items = []
-    for line in nl(val(f"tt_{ds}", "")).split("\n"):
+    for line in kpt_items("t", ds):
         line = re.sub(r"^[\s・•●○▪\-－*＊]+", "", line).strip()
         if line:
             items.append(line)
@@ -373,9 +414,9 @@ def collect_day(d):
         "date": d,
         "mood": val(f"mood_{ds}", "") or "",
         "tasks": tasks,
-        "k": nl(val(f"kk_{ds}", "")),
-        "p": nl(val(f"pp_{ds}", "")),
-        "t": nl(val(f"tt_{ds}", "")),
+        "k": kpt_text("k", ds),
+        "p": kpt_text("p", ds),
+        "t": kpt_text("t", ds),
     }
 
 
@@ -528,21 +569,26 @@ div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 14px; border-co
 .stTextInput input:focus { border-color:#38bdf8 !important; box-shadow: 0 0 0 1px #38bdf8 !important; }
 .stTextInput input::placeholder { color:#566178 !important; }
 /* KPT入力欄：パステル背景 × 黒文字 */
-div[class*="st-key-kk_"] div[data-baseweb="textarea"], div[class*="st-key-kk_"] div[data-baseweb="base-input"], div[class*="st-key-kk_"] textarea { background:#dcfce7 !important; }
-div[class*="st-key-pp_"] div[data-baseweb="textarea"], div[class*="st-key-pp_"] div[data-baseweb="base-input"], div[class*="st-key-pp_"] textarea { background:#fee2e2 !important; }
-div[class*="st-key-tt_"] div[data-baseweb="textarea"], div[class*="st-key-tt_"] div[data-baseweb="base-input"], div[class*="st-key-tt_"] textarea { background:#e0f2fe !important; }
-div[class*="st-key-kk_"] div[data-baseweb="textarea"] { border:2px solid #10b981 !important; }
-div[class*="st-key-pp_"] div[data-baseweb="textarea"] { border:2px solid #ef4444 !important; }
-div[class*="st-key-tt_"] div[data-baseweb="textarea"] { border:2px solid #3b82f6 !important; }
-div[class*="st-key-kk_"] div[data-baseweb="textarea"], div[class*="st-key-pp_"] div[data-baseweb="textarea"], div[class*="st-key-tt_"] div[data-baseweb="textarea"] { border-radius:10px !important; }
-div[class*="st-key-kk_"] textarea, div[class*="st-key-pp_"] textarea, div[class*="st-key-tt_"] textarea {
+div[class*="st-key-kk_"] div[data-baseweb="input"] { background:#dcfce7 !important; border:2px solid #10b981 !important; border-radius:10px !important; }
+div[class*="st-key-pp_"] div[data-baseweb="input"] { background:#fee2e2 !important; border:2px solid #ef4444 !important; border-radius:10px !important; }
+div[class*="st-key-tt_"] div[data-baseweb="input"] { background:#e0f2fe !important; border:2px solid #3b82f6 !important; border-radius:10px !important; }
+div[class*="st-key-kk_"] div[data-baseweb="base-input"], div[class*="st-key-kk_"] input { background:#dcfce7 !important; }
+div[class*="st-key-pp_"] div[data-baseweb="base-input"], div[class*="st-key-pp_"] input { background:#fee2e2 !important; }
+div[class*="st-key-tt_"] div[data-baseweb="base-input"], div[class*="st-key-tt_"] input { background:#e0f2fe !important; }
+div[class*="st-key-kk_"] input, div[class*="st-key-pp_"] input, div[class*="st-key-tt_"] input {
+    border:0 !important; box-shadow:none !important;
     color:#0f172a !important; -webkit-text-fill-color:#0f172a !important; caret-color:#0f172a !important;
-    font-weight:500; line-height:1.5; }
-div[class*="st-key-kk_"] textarea::placeholder, div[class*="st-key-pp_"] textarea::placeholder, div[class*="st-key-tt_"] textarea::placeholder {
+    font-weight:500; }
+div[class*="st-key-kk_"] input:focus, div[class*="st-key-pp_"] input:focus, div[class*="st-key-tt_"] input:focus {
+    border:0 !important; box-shadow:none !important; }
+div[class*="st-key-kk_"] input::placeholder, div[class*="st-key-pp_"] input::placeholder, div[class*="st-key-tt_"] input::placeholder {
     color:#64748b !important; -webkit-text-fill-color:#64748b !important; opacity:1 !important; }
-div[class*="st-key-kk_"] div[data-baseweb="textarea"]:focus-within { box-shadow:0 0 0 2px rgba(16,185,129,.35); }
-div[class*="st-key-pp_"] div[data-baseweb="textarea"]:focus-within { box-shadow:0 0 0 2px rgba(239,68,68,.35); }
-div[class*="st-key-tt_"] div[data-baseweb="textarea"]:focus-within { box-shadow:0 0 0 2px rgba(59,130,246,.35); }
+div[class*="st-key-kk_"] div[data-baseweb="input"]:focus-within { box-shadow:0 0 0 2px rgba(16,185,129,.35); }
+div[class*="st-key-pp_"] div[data-baseweb="input"]:focus-within { box-shadow:0 0 0 2px rgba(239,68,68,.35); }
+div[class*="st-key-tt_"] div[data-baseweb="input"]:focus-within { box-shadow:0 0 0 2px rgba(59,130,246,.35); }
+/* KPTの「＋」ボタンは小さく */
+div[class*="st-key-addK_"] button, div[class*="st-key-addP_"] button, div[class*="st-key-addT_"] button {
+    padding: 0 6px; min-height: 2.3rem; font-size:.8rem; }
 
 /* ボタン */
 .stButton > button { border-radius: 999px; border:1px solid #334155; background:#1c2433; color:#cbd5e1;
@@ -802,7 +848,7 @@ def make_pdf(week_days, week_start, goals, size="A4"):
             c.setFillColor(HexColor(col))
             c.roundRect((x1 + dW + tW + 2) * mm, Y(by + 3.2), 3.2 * mm, 3.2 * mm, 0.8 * mm, stroke=0, fill=1)
             text(x1 + dW + tW + 2.75, by + 2.45, lab, 6.5, "#ffffff")
-            para(x1 + dW + tW + 6.5, by + 2.4, kW - 8, day[key], 6.5, 3, 2)
+            para(x1 + dW + tW + 6.5, by + 2.4, kW - 8, bulletize(day[key]), 6.5, 3, 2)
 
     text(W0 / 2, 207, "決めるのは自分。シートは、計画をつくる『ものさし』です。", 7, "#94a3b8", "c")
     c.showPage()
@@ -813,6 +859,20 @@ def make_pdf(week_days, week_start, goals, size="A4"):
 # =========================================================
 # 5c. 画面部品
 # =========================================================
+def kpt_block(cat, ds, label, hint):
+    """K/P/Tの1カテゴリ：1行入力欄を最大5つまで、右の＋ボタンで増やす"""
+    pref, ncount = KPT_CFG[cat]
+    n = st.session_state.get(f"{ncount}{ds}", 1)
+    for i in range(n):
+        a, b = st.columns([0.86, 0.14], vertical_alignment="center")
+        a.text_input(
+            label, key=f"{pref}{ds}_{i}", label_visibility="collapsed",
+            placeholder=f"[{label}] {hint}" if i == 0 else f"[{label}] {i + 1}つめ",
+        )
+        if i == n - 1 and n < KPT_MAX:
+            b.button(f"＋ {label}", key=f"add{label}_{ds}", on_click=add_kpt, args=(cat, ds), use_container_width=True)
+
+
 def render_day(d, nxt):
     ds = d.isoformat()
     total, done = day_counts(ds)
@@ -842,13 +902,10 @@ def render_day(d, nxt):
             if n < MAX_TASKS:
                 st.button("＋ 追加", key=f"add_{ds}", on_click=add_task, args=(ds,))
         with c3:
-            st.text_area("K", key=f"kk_{ds}", height=92, label_visibility="collapsed",
-                         placeholder="[K] 今日できたこと\n・できたこと\n・うまくいった工夫")
-            st.text_area("P", key=f"pp_{ds}", height=92, label_visibility="collapsed",
-                         placeholder="[P] 課題・時間不足\n・つまずいたこと\n・時間が足りなかったこと")
-            st.text_area("T", key=f"tt_{ds}", height=92, label_visibility="collapsed",
-                         placeholder="[T] 明日の修正案\n・次にやってみること\n・変えること")
-            if str(val(f"tt_{ds}", "")).strip():
+            kpt_block("k", ds, "K", "できたこと・うまくいった工夫")
+            kpt_block("p", ds, "P", "課題・時間不足")
+            kpt_block("t", ds, "T", "明日の修正案")
+            if kpt_items("t", ds):
                 st.button("🔁 Tを明日の計画に入れる", key=f"carry_{ds}", on_click=carry_over, args=(ds, nxt.isoformat(), d))
 
     if complete and ds not in st.session_state.celebrated:
@@ -872,7 +929,7 @@ def peer_card_html(p, i):
     kpt = ""
     for key, label, cls in (("k", "Keep", "k"), ("p", "Problem", "p"), ("t", "Try", "t")):
         if str(p[key]).strip():
-            kpt += f'<div class="pk pk-{cls}"><b>{label}</b>{esc_ml(p[key])}</div>'
+            kpt += f'<div class="pk pk-{cls}"><b>{label}</b>{esc_ml(bulletize(p[key]))}</div>'
     return (
         f'<div class="peer" style="--rot:{rot}"><div class="tape" style="background-color:{p["tape"]}"></div>'
         f'<div class="peer-head"><div class="avatar">{p["avatar"]}</div><div class="pname">{esc(p["name"])}</div>'
